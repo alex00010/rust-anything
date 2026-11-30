@@ -5,6 +5,7 @@ mod common;
 
 use rust_anything::bridge::Manifest;
 use rust_anything::recording;
+use std::process::Command;
 
 #[test]
 fn a_changed_original_makes_the_recording_stale() {
@@ -415,9 +416,14 @@ fn record_reports_lines_of_a_python_original_no_case_reached() {
     if !common::have("python3") {
         return;
     }
-    // The docstring, the comment and the blank lines hold no code, so they are not counted; nor
-    // do the bare class annotation and the parameter lines of `_is_magic`'s signature, which only
-    // run (on 3.14) when something reads the annotations.
+    // Docstrings, the comment and the blank lines are not counted. The class annotation and the
+    // annotations in `_is_magic`'s signature run on import before Python 3.14 (so they count, and
+    // are reached); from 3.14 they run only when something reads the annotations, and are left out.
+    let deferred = Command::new("python3")
+        .args(["-c", "import sys; print(sys.version_info >= (3, 14))"])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "True");
+    let (lines, reached) = if deferred { (7, 6) } else { (10, 9) };
     let root = project(
         "coverage-py",
         &[
@@ -427,7 +433,7 @@ fn record_reports_lines_of_a_python_original_no_case_reached() {
             ),
             (
                 "sign.py",
-                "class _Words:\n    magic: str\n\n\ndef _is_magic(\n    word: str,\n) -> bool:\n    return word == \"xyzzy-never-generated\"\n\n\ndef sign(n: int, word: str) -> str:\n    \"\"\"The sign of n.\"\"\"\n    # only a word no case holds takes the first branch\n\n    if _is_magic(word):\n        return \"magic\"\n    return \"negative\" if n < 0 else \"other\"\n",
+                "\"\"\"Signs.\"\"\"\n\n\nclass _Words:\n    \"\"\"Words no case holds.\"\"\"\n\n    magic: str\n\n\ndef _is_magic(\n    word: str,\n) -> bool:\n    return word == \"xyzzy-never-generated\"\n\n\ndef sign(n: int, word: str) -> str:\n    \"\"\"The sign of n.\"\"\"\n    # only a word no case holds takes the first branch\n\n    if _is_magic(word):\n        return \"magic\"\n    return \"negative\" if n < 0 else \"other\"\n",
             ),
         ],
     );
@@ -449,15 +455,15 @@ fn record_reports_lines_of_a_python_original_no_case_reached() {
     let coverage = recording::saved_coverage(&crate_dir);
     std::fs::remove_dir_all(&root).unwrap();
     let coverage = coverage.expect("record saves coverage");
-    assert_eq!(coverage["lines"], 7, "{coverage}");
-    assert_eq!(coverage["reached"], 6, "{coverage}");
+    assert_eq!(coverage["lines"], lines, "{coverage}");
+    assert_eq!(coverage["reached"], reached, "{coverage}");
     assert_eq!(coverage["files"][0]["file"], "sign.py", "{coverage}");
-    assert_eq!(coverage["files"][0]["missed"], "16", "{coverage}");
+    assert_eq!(coverage["files"][0]["missed"], "21", "{coverage}");
     assert!(
-        printed.contains("ran 6 of the original's 7 lines"),
+        printed.contains(&format!("ran {reached} of the original's {lines} lines")),
         "{printed}"
     );
-    assert!(printed.contains("sign.py: 16"), "{printed}");
+    assert!(printed.contains("sign.py: 21"), "{printed}");
 }
 
 #[test]

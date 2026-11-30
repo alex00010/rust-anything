@@ -649,16 +649,34 @@ def post_state(args, kwargs, before, buffer):
 
 def code_lines(path):
     """The lines of `path` that hold code, from its code objects (`co_lines`) rather than its text,
-    so blank lines, comments and docstrings do not count. The `__annotate__` functions Python 3.14
+    so blank lines and comments do not count. A docstring is left out too: a module's or a class's
+    compiles to an assignment to `__doc__`, which runs on import, but it is text, not code (a line
+    where another statement starts is kept). The `__annotate__` functions Python 3.14
     compiles for annotations are left out: they run only when something reads the annotations, so
     a bare class annotation or a parameter line of a signature would otherwise never be reached."""
+    import ast
     import types
 
     try:
         with open(path, "rb") as f:
-            code = compile(f.read(), path, "exec", dont_inherit=True)
+            source = f.read()
+        code = compile(source, path, "exec", dont_inherit=True)
+        tree = ast.parse(source, path)
     except (OSError, SyntaxError, ValueError):
         return None
+    docs = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            docs.add(body[0])
+    starts = {n.lineno for n in ast.walk(tree) if isinstance(n, ast.stmt) and n not in docs}
+    doc_lines = {n for d in docs for n in range(d.lineno, d.end_lineno + 1)} - starts
     lines, todo = set(), [code]
     while todo:
         c = todo.pop()
@@ -671,7 +689,7 @@ def code_lines(path):
 
             lines.update(n for _, n in dis.findlinestarts(c) if n is not None and n > 0)
         todo.extend(k for k in c.co_consts if isinstance(k, types.CodeType))
-    return lines
+    return lines - doc_lines
 
 
 def coverage_start():
