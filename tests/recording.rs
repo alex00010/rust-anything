@@ -411,6 +411,56 @@ fn record_reports_lines_of_the_original_no_case_reached() {
 }
 
 #[test]
+fn record_reports_lines_of_a_python_original_no_case_reached() {
+    if !common::have("python3") {
+        return;
+    }
+    // The docstring, the comment and the blank lines hold no code, so they are not counted; nor
+    // do the bare class annotation and the parameter lines of `_is_magic`'s signature, which only
+    // run (on 3.14) when something reads the annotations.
+    let root = project(
+        "coverage-py",
+        &[
+            (
+                "pyproject.toml",
+                "[project]\nname = \"sign\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "sign.py",
+                "class _Words:\n    magic: str\n\n\ndef _is_magic(\n    word: str,\n) -> bool:\n    return word == \"xyzzy-never-generated\"\n\n\ndef sign(n: int, word: str) -> str:\n    \"\"\"The sign of n.\"\"\"\n    # only a word no case holds takes the first branch\n\n    if _is_magic(word):\n        return \"magic\"\n    return \"negative\" if n < 0 else \"other\"\n",
+            ),
+        ],
+    );
+    let cli = env!("CARGO_BIN_EXE_rust-anything");
+    let crate_dir = root.join("port");
+    let run = |args: &[&std::ffi::OsStr]| {
+        let out = Command::new(cli).args(args).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    run(&[
+        "bridge".as_ref(),
+        root.as_os_str(),
+        "sign.py".as_ref(),
+        "--out".as_ref(),
+        crate_dir.as_os_str(),
+    ]);
+    let printed = run(&["record".as_ref(), crate_dir.as_os_str()]);
+    let coverage = recording::saved_coverage(&crate_dir);
+    std::fs::remove_dir_all(&root).unwrap();
+    let coverage = coverage.expect("record saves coverage");
+    assert_eq!(coverage["lines"], 7, "{coverage}");
+    assert_eq!(coverage["reached"], 6, "{coverage}");
+    assert_eq!(coverage["files"][0]["file"], "sign.py", "{coverage}");
+    assert_eq!(coverage["files"][0]["missed"], "16", "{coverage}");
+    assert!(
+        printed.contains("ran 6 of the original's 7 lines"),
+        "{printed}"
+    );
+    assert!(printed.contains("sign.py: 16"), "{printed}");
+}
+
+#[test]
 fn record_prints_one_case_in_the_singular() {
     if !common::have("node") {
         return;

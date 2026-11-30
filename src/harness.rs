@@ -21,7 +21,7 @@ use crate::ts::shape::{self, Shape};
 
 pub const CASES: &str = "cases.jsonl";
 pub(crate) const WORK_DIR: &str = ".rust-anything";
-const COVERAGE_DIR: &str = "coverage";
+pub(crate) const COVERAGE_DIR: &str = "coverage";
 
 /// Strings that break naive ports: empty, case, whitespace, non-ASCII, astral, combining.
 const STRINGS: &[&str] = &[
@@ -77,7 +77,7 @@ pub struct RecordOutcome {
     /// Inputs left out because the original ran past the per-case time limit on them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub timed_out: Vec<Value>,
-    /// Lines of the original the cases ran (TS/JS, from V8's coverage).
+    /// Lines of the original the cases ran (TS/JS from V8's coverage, Python from the driver's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coverage: Option<Value>,
     /// The clock and seed the original ran with (`--pin-clock`).
@@ -658,7 +658,11 @@ pub fn record_allowing_dropped(opts: &RecordOptions, allowed: usize) -> Result<R
         );
     }
     refuse_recorded_secrets(&out, previous, unicode_env())?;
-    let coverage = crate::recording::node_coverage(&coverage_dir, &manifest);
+    let coverage = if manifest.language == crate::lang::Lang::Python {
+        crate::recording::python_coverage(&coverage_dir, &manifest)
+    } else {
+        crate::recording::node_coverage(&coverage_dir, &manifest)
+    };
     if let Some(fingerprint) = &fingerprint {
         crate::recording::save_recorded_from(
             opts.crate_dir,

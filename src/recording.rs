@@ -330,6 +330,59 @@ pub fn node_coverage(dir: &Path, m: &Manifest) -> Option<Value> {
     (!out.is_empty()).then(|| json!({ "lines": total, "reached": total_reached, "files": out }))
 }
 
+/// Line coverage of the unit's files from the reports the Python driver writes to `dir`, one per
+/// record run (`python-<pid>.json`: for each file, the lines that hold code and the ones the cases
+/// ran). A line counts as reached when any run reached it.
+pub fn python_coverage(dir: &Path, m: &Manifest) -> Option<Value> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let root = m.root.canonical().unwrap_or_else(|_| m.root.clone());
+    let mut files: BTreeMap<String, (BTreeSet<u64>, BTreeSet<u64>)> = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("python-") {
+            continue;
+        }
+        let Some(report) = std::fs::read_to_string(entry.path())
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        else {
+            continue;
+        };
+        for (path, f) in report.as_object().into_iter().flatten() {
+            let path = Path::new(path);
+            let file = path
+                .strip_prefix(&root)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let (lines, reached) = files.entry(file).or_default();
+            let numbers = |key: &str| {
+                f[key]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_u64)
+                    .collect::<Vec<u64>>()
+            };
+            lines.extend(numbers("lines"));
+            reached.extend(numbers("reached"));
+        }
+    }
+    let (mut total, mut total_reached) = (0u64, 0u64);
+    let mut out = Vec::new();
+    for (file, (lines, reached)) in files {
+        let reached: BTreeSet<u64> = reached.intersection(&lines).copied().collect();
+        total += lines.len() as u64;
+        total_reached += reached.len() as u64;
+        out.push(json!({
+            "file": file,
+            "lines": lines.len(),
+            "reached": reached.len(),
+            "missed": spans(lines.difference(&reached).map(|n| *n as usize)),
+        }));
+    }
+    (!out.is_empty()).then(|| json!({ "lines": total, "reached": total_reached, "files": out }))
+}
+
 /// Whether a V8 `file://` URL names `real`. On Windows the URL is `file:///C:/...`, so the slash
 /// before the drive letter goes (`walk::file_url_path`) and `/` and `\` compare as separators.
 fn same_file(url: &str, real: &Path) -> bool {

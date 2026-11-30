@@ -277,6 +277,10 @@
     probe timed out.
   - Tests build ports under `target/tmp/rust-anything-ports` (`.cargo/config.toml`) instead of
     the shared cache in your home folder.
+- `record` and `gate` report coverage for Python units too: the record driver notes the lines
+  the cases run in the unit's files with the standard library (`sys.monitoring` on 3.12+,
+  `sys.settrace` before) and counts the lines that hold code from the code objects, so blank
+  lines, comments and docstrings do not count (#1056).
 - Python (PyO3) end-to-end tests for `fuzz` (with `kwargs`, `--keep` and `gate`) and
   `record --pin-clock` (`time.time`, `datetime.now`, `date.today`, `random.random`,
   `random.randint`), a `fuzz` and `held-out` dedup fix so fresh `kwargs` cases sharing positional
