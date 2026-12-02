@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The site's CLI reference is regenerated for 5.1.0: it was missing 13 options (`gate`'s `--held-out-cases`,
+  `--held-out-seed`, `--accept-known-diffs`, `--accept-smaller-recording`, `--accept-dropped` and
+  `--json-events`, `record`'s `--allow-dropped`, `--allow-large-tolerance` on `record` and `diff`,
+  `fuzz`'s `--sandbox` and `--generator`, `go`'s `--min-cases`, `app front-door`'s `--command`) and the
+  `selftest`, `new`, `spec` and `obligations` commands. A new test, `tests/cli_help.rs`, fails with the command's name
+  when `website/content/cli-help.json` differs from the binary's `--help` (#1207).
 - `rust-anything obligations <repo>` lists what the original offers (exports, commands, flags,
   routes, environment variables, error paths) and the places it could not enumerate, and writes
   `rust/OBLIGATIONS.json` with `--write`. `--evidence` links each item to the recorded cases that
