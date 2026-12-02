@@ -9,6 +9,11 @@
   `app front-door`'s `--command`) and the `selftest`, `new`, `spec` and `obligations` commands. A
   new test, `tests/cli_help.rs`, fails with the command's name when
   `website/content/cli-help.json` differs from the binary's `--help` (#1217 by @alex00010).
+- `app record --float-tolerance` above `1e-6` now needs `--allow-large-tolerance`, like
+  `record`, and the MCP `app_record` tool takes `allow_large_tolerance`. Before, `app record`
+  saved any tolerance below 1, so a recording made with `0.5` let `app replay` pass a build
+  whose numbers were a third off. A recording that already holds a large tolerance still loads
+  (#1213 by @og-orca).
 - `profile --help` and `go --help` list only the languages they run (`ts`, `python`, `go`, `java`,
   `ruby`) for `--lang`, not all eleven. `--lang php` and the other five still stop with the profiler
   to use instead, and `go` names itself in that message, not `profile` (#1216 by @bala-zx).
