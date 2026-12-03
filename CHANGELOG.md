@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Java: a string with a lone UTF-16 surrogate (such as `substring` cutting an emoji in half) is
+  now written as `{"$utf16": [code units]}`, as the other languages do, and the driver accepts
+  that marker as a `String` argument. Before, the driver wrote `\ud83d` on its own, which a strict
+  JSON reader refuses, so `record` ended with `unexpected end of hex escape` and `diff` and
+  `gate` could not read the recording back. This covers a `String`, a `char`, and values inside
+  lists and maps (Kotlin and Android use the same driver). An exception message and a map key
+  stay text, with a lone surrogate replaced by U+FFFD. A recording made before this change still
+  holds the old escapes: record it again (#1291).
 - The Claude directory copy of the plugin (`directory/`) no longer tells Claude to add the local MCP
   server (`rust-anything mcp`, `rust-anything setup`), which the directory refuses for plugins
   that are not from a Verified organization. It uses the CLI only; the plugin in `plugin/` keeps
